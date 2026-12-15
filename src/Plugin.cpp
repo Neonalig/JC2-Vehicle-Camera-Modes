@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cwchar>
+#include <cstring>
 
 namespace
 {
@@ -15,6 +16,7 @@ constexpr DWORD kResolveCameraPositions = 0x288380;
 constexpr DWORD kPlayerManager = 0xD8FB24;
 constexpr DWORD kPlayerVtable = 0xAB881C;
 constexpr DWORD kInputSettings = 0xD96074;
+constexpr DWORD kHudManager = 0xD8FC20;
 
 struct Vec3
 {
@@ -62,6 +64,7 @@ using CameraUpdate = void(__thiscall*)(void*, CameraFrame*);
 BYTE* image;
 LONG initialized;
 int cycleKey = VK_RIGHT;
+unsigned nativeCycleKey = 58;
 float chasePitch = -0.7330383f;
 float eyeHeight = 0.75f;
 float eyeForward = 0.42f;
@@ -105,6 +108,66 @@ bool GameplayFocused()
     return context != 2 && context != 3;
 }
 
+int NativeKey(unsigned key)
+{
+    if (key >= 'A' && key <= 'Z')
+        return static_cast<int>(key - 'A');
+    if (key >= '1' && key <= '9')
+        return static_cast<int>(26 + key - '1');
+    if (key >= VK_F1 && key <= VK_F12)
+        return static_cast<int>(36 + key - VK_F1);
+
+    switch (key)
+    {
+    case '0': return 35;
+    case VK_SPACE: return 48;
+    case VK_RETURN: return 50;
+    case VK_LSHIFT: return 51;
+    case VK_RSHIFT: return 52;
+    case VK_LCONTROL: return 53;
+    case VK_RCONTROL: return 54;
+    case VK_UP: return 55;
+    case VK_DOWN: return 56;
+    case VK_LEFT: return 57;
+    case VK_RIGHT: return 58;
+    case VK_ESCAPE: return 62;
+    case VK_TAB: return 65;
+    case VK_LMENU: return 77;
+    case VK_RMENU: return 84;
+    case VK_LBUTTON: return 109;
+    case VK_RBUTTON: return 110;
+    case VK_MBUTTON: return 111;
+    default: return -1;
+    }
+}
+
+bool InteractionUsesCycleKey()
+{
+    const auto* hud = Field<const BYTE*>(image, kHudManager);
+    if (!hud)
+        return false;
+
+    auto* buttons = const_cast<BYTE*>(hud) + 0x1C0;
+    // The HUD publishes one buffer while gameplay fills the other.
+    for (unsigned slot = 0; slot < 6; ++slot)
+    {
+        for (unsigned buffer = 0; buffer < 2; ++buffer)
+        {
+            if (Field<unsigned>(buttons, 0x10 + slot * 8 + buffer * 4) != nativeCycleKey)
+                continue;
+            auto* label = buttons + 0x70 + slot * 0x38 + buffer * 0x1C;
+            const auto length = Field<unsigned>(label, 0x14);
+            const auto capacity = Field<unsigned>(label, 0x18);
+            if (!length || capacity < 15 || length > capacity)
+                continue;
+            const auto* text = capacity == 15 ? reinterpret_cast<const char*>(label + 4)
+                                              : Field<const char*>(label, 4);
+            if (text && !(length == 2 && std::memcmp(text, "-1", 2) == 0))
+                return true;
+        }
+    }
+    return false;
+}
 bool Finite(Vec3 point)
 {
     return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
@@ -181,7 +244,7 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
         return;
     }
 
-    if (keyDown && !session.keyHeld)
+    if (keyDown && !session.keyHeld && !InteractionUsesCycleKey())
     {
         switch (session.mode)
         {
@@ -227,8 +290,12 @@ void LoadSettings()
 
     constexpr auto section = L"Camera";
     const unsigned key = GetPrivateProfileIntW(section, L"CycleKey", VK_RIGHT, path);
-    if (key >= 1 && key <= 254)
+    const int nativeKey = NativeKey(key);
+    if (nativeKey >= 0)
+    {
         cycleKey = static_cast<int>(key);
+        nativeCycleKey = static_cast<unsigned>(nativeKey);
+    }
     const auto setting = [&](const wchar_t* name, int fallback, int low, int high) {
         const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, path));
         return static_cast<float>(std::clamp(value, low, high));

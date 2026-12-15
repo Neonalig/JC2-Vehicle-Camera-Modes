@@ -2,7 +2,7 @@
 
 Requires the Steam Win32 1.0.0.2 executable and an ASI loader that calls `InitializeASI`. Copy the ASI and INI beside `JustCause2.exe`. Remove both to uninstall. Restart after changing the INI.
 
-Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key code. `ChasePitch` sets the raised camera angle. Adjust `EyeHeightCm` and `EyeForwardCm` for vehicles where the model obstructs First Person.
+Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key code. Digits, letters, function keys, arrows, common modifier keys and the first three mouse buttons are supported. The active interaction prompt takes precedence. `ChasePitch` sets the raised camera angle. Adjust `EyeHeightCm` and `EyeForwardCm` for vehicles where the model obstructs First Person.
 
 ## Preview Test
 
