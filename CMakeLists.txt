@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.21)
+project(JC2VehicleCameraModes VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "Build with MSVC for Win32.")
+endif()
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(JC2VehicleCameraModes MODULE src/Plugin.cpp)
+target_compile_features(JC2VehicleCameraModes PRIVATE cxx_std_17)
+target_compile_options(JC2VehicleCameraModes PRIVATE /W4 /WX /permissive-)
+target_compile_definitions(JC2VehicleCameraModes PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+set_target_properties(JC2VehicleCameraModes PROPERTIES SUFFIX ".asi")
+install(TARGETS JC2VehicleCameraModes LIBRARY DESTINATION .)
+install(FILES JC2VehicleCameraModes.ini DESTINATION .)
+install(FILES INSTALL.md DESTINATION . RENAME JC2VehicleCameraModes-Install.md)
+install(FILES LICENSE DESTINATION . RENAME JC2VehicleCameraModes-License.txt)
