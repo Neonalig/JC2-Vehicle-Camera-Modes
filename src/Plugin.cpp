@@ -7,6 +7,9 @@
 #include <cstring>
 #include "CameraMath.h"
 #include "JC2Logging.h"
+#include "JC2Handlers.h"
+#include "JC2Controls.h"
+#include "JC2Callbacks.h"
 
 namespace
 {
@@ -18,7 +21,7 @@ constexpr DWORD kBoneWorldTransform = 0x277D60;
 constexpr DWORD kPlayerManager = 0xD8FB24;
 constexpr DWORD kPlayerVtable = 0xAB881C;
 constexpr DWORD kInputSettings = 0xD96074;
-constexpr DWORD kHudManager = 0xD8FC20;
+
 
 struct Transform
 {
@@ -66,6 +69,7 @@ struct CameraSession
 using CameraUpdate = void(__thiscall*)(void*, CameraFrame*);
 
 BYTE* image;
+const jc2::ControlsV2* controls;
 LONG initialized;
 int cycleKey = VK_RIGHT;
 unsigned nativeCycleKey = 58;
@@ -138,33 +142,6 @@ int NativeKey(unsigned key)
     }
 }
 
-bool InteractionUsesCycleKey()
-{
-    const auto* hud = Field<const BYTE*>(image, kHudManager);
-    if (!hud)
-        return false;
-
-    auto* buttons = const_cast<BYTE*>(hud) + 0x1C0;
-    // The HUD publishes one buffer while gameplay fills the other.
-    for (unsigned slot = 0; slot < 6; ++slot)
-    {
-        for (unsigned buffer = 0; buffer < 2; ++buffer)
-        {
-            if (Field<unsigned>(buttons, 0x10 + slot * 8 + buffer * 4) != nativeCycleKey)
-                continue;
-            auto* label = buttons + 0x70 + slot * 0x38 + buffer * 0x1C;
-            const auto length = Field<unsigned>(label, 0x14);
-            const auto capacity = Field<unsigned>(label, 0x18);
-            if (!length || capacity < 15 || length > capacity)
-                continue;
-            const auto* text = capacity == 15 ? reinterpret_cast<const char*>(label + 4)
-                                              : Field<const char*>(label, 4);
-            if (text && !(length == 2 && std::memcmp(text, "-1", 2) == 0))
-                return true;
-        }
-    }
-    return false;
-}
 bool FirstPerson(CameraFrame* frame, const Transform& vehicleBasis, const BYTE* player)
 {
     auto* character = const_cast<BYTE*>(player);
@@ -189,6 +166,7 @@ bool FirstPerson(CameraFrame* frame, const Transform& vehicleBasis, const BYTE* 
 
 void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 {
+    const jc2::HandlerScope handler("VehicleCameraModes::UpdateLandCamera");
     const auto native = reinterpret_cast<CameraUpdate>(image + kLandCameraUpdate);
     const auto* player = LocalPlayer();
     auto* target = Field<BYTE*>(camera, 0x98);
@@ -210,7 +188,7 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
         return;
     }
 
-    if (keyDown && !session.keyHeld && !InteractionUsesCycleKey())
+    if (keyDown && !session.keyHeld && !controls->occupied(nativeCycleKey, nullptr))
     {
         session.nextLog = 0;
         switch (session.mode)
@@ -303,17 +281,14 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         return;
     }
 
-    auto* slot = reinterpret_cast<void* volatile*>(image + kLandCameraUpdateSlot);
-    DWORD protection{};
-    if (!VirtualProtect(image + kLandCameraUpdateSlot, sizeof(void*), PAGE_READWRITE, &protection))
+    controls = jc2::GetControlsV2();
+    if (!controls)
     {
-        Log("Could not access the land vehicle camera callback.\n");
+        Log("Vehicle Camera Modes requires Asset Composition 0.7.6 or later.\n");
         return;
     }
-    const auto original = image + kLandCameraUpdate;
-    const auto previous = InterlockedCompareExchangePointer(slot, reinterpret_cast<void*>(&UpdateLandCamera), original);
-    DWORD ignored{};
-    VirtualProtect(image + kLandCameraUpdateSlot, sizeof(void*), protection, &ignored);
-    Log(previous == original ? "Land vehicle camera callback installed.\n" :
-                              "The land vehicle camera callback is already modified.\n");
+    auto** slot = reinterpret_cast<void**>(image + kLandCameraUpdateSlot);
+    const bool installed = jc2::ReplaceCallback(slot, image + kLandCameraUpdate, reinterpret_cast<void*>(&UpdateLandCamera));
+    Log(installed ? "Land vehicle camera callback installed.\n" :
+                    "Could not replace the stock land vehicle camera callback.\n");
 }
