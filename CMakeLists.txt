@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(JC2VehicleCameraModes VERSION 0.1.1 LANGUAGES CXX)
+project(JC2VehicleCameraModes VERSION 0.1.2 LANGUAGES CXX)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "Build with MSVC for Win32.")
@@ -15,3 +15,10 @@ install(TARGETS JC2VehicleCameraModes LIBRARY DESTINATION .)
 install(FILES JC2VehicleCameraModes.ini DESTINATION .)
 install(FILES INSTALL.md DESTINATION . RENAME JC2VehicleCameraModes-Install.md)
 install(FILES LICENSE DESTINATION . RENAME JC2VehicleCameraModes-License.txt)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(CameraTests tests/CameraTests.cpp)
+    target_compile_features(CameraTests PRIVATE cxx_std_17)
+    add_test(NAME CameraTests COMMAND CameraTests)
+endif()

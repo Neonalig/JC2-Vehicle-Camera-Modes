@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <cstring>
+#include "CameraMath.h"
 
 namespace
 {
@@ -12,16 +13,11 @@ constexpr DWORD kTimestamp = 0x4C1B5791;
 constexpr DWORD kImageSize = 0x10D2000;
 constexpr DWORD kLandCameraUpdateSlot = 0xAB87F4;
 constexpr DWORD kLandCameraUpdate = 0x146810;
-constexpr DWORD kResolveCameraPositions = 0x288380;
+constexpr DWORD kBoneWorldTransform = 0x277D60;
 constexpr DWORD kPlayerManager = 0xD8FB24;
 constexpr DWORD kPlayerVtable = 0xAB881C;
 constexpr DWORD kInputSettings = 0xD96074;
 constexpr DWORD kHudManager = 0xD8FC20;
-
-struct Vec3
-{
-    float x, y, z;
-};
 
 struct Transform
 {
@@ -43,10 +39,16 @@ struct CameraFrame
     float pitchDelta;
     Vec3 primaryOffset;
     Vec3 secondaryOffset;
+    Vec3 eye;
+    Vec3 target;
+    Vec3 up;
 };
 
 static_assert(offsetof(CameraFrame, primaryOffset) == 0x88);
 static_assert(offsetof(CameraFrame, secondaryOffset) == 0x94);
+static_assert(offsetof(CameraFrame, eye) == 0xA0);
+static_assert(offsetof(CameraFrame, target) == 0xAC);
+static_assert(offsetof(CameraFrame, up) == 0xB8);
 
 enum class Mode { Orbit, Raised, FirstPerson };
 
@@ -57,6 +59,7 @@ struct CameraSession
     ULONGLONG updated{};
     bool keyHeld{true};
     Mode mode{Mode::Orbit};
+    ULONGLONG nextLog{};
 };
 
 using CameraUpdate = void(__thiscall*)(void*, CameraFrame*);
@@ -65,9 +68,9 @@ BYTE* image;
 LONG initialized;
 int cycleKey = VK_RIGHT;
 unsigned nativeCycleKey = 58;
-float chasePitch = -0.7330383f;
-float eyeHeight = 0.75f;
-float eyeForward = 0.42f;
+float chasePitch = 0.7330383f;
+float eyeHeight = 0.06f;
+float eyeForward = 0.12f;
 wchar_t logPath[MAX_PATH];
 
 template<class T>
@@ -168,57 +171,26 @@ bool InteractionUsesCycleKey()
     }
     return false;
 }
-bool Finite(Vec3 point)
+bool FirstPerson(CameraFrame* frame, const Transform& vehicleBasis, const BYTE* player)
 {
-    return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
-}
+    auto* character = const_cast<BYTE*>(player);
+    auto* animation = Field<BYTE*>(character, 0x2F8);
+    const int headIndex = Field<int>(character, 0x434);
+    if (!animation || !Field<void*>(animation, 0x6C) || headIndex < 0)
+        return false;
 
-void RaisedChase(void* camera, CameraFrame* frame, CameraUpdate native)
-{
-    auto& pitch = Field<float>(camera, 0x0C);
-    auto& autoPitch = Field<float>(camera, 0x94);
-    auto& lowerPitch = Field<float>(camera, 0x18);
-    auto& upperPitch = Field<float>(camera, 0x1C);
-    const float previousPitch = pitch;
-    const float previousAutoPitch = autoPitch;
-    const float previousLowerPitch = lowerPitch;
-    const float previousUpperPitch = upperPitch;
-    const float pitchDelta = frame->pitchDelta;
-    pitch = chasePitch;
-    autoPitch = 0.0f;
-    lowerPitch = upperPitch = chasePitch;
-    frame->pitchDelta = 0.0f;
+    using BoneTransform = void(__thiscall*)(const BYTE*, int, Transform*);
+    Transform head{};
+    reinterpret_cast<BoneTransform>(image + kBoneWorldTransform)(player, headIndex, &head);
+    if (!Finite(head.position) || head.positionW == 0.0f ||
+        !Finite(vehicleBasis.back) || !Finite(vehicleBasis.up))
+        return false;
 
-    native(camera, frame);
-
-    frame->pitchDelta = pitchDelta;
-    upperPitch = previousUpperPitch;
-    lowerPitch = previousLowerPitch;
-    autoPitch = previousAutoPitch;
-    pitch = previousPitch;
-}
-
-void FirstPerson(void* camera, CameraFrame* frame, const Transform& vehicleBasis, const BYTE* player)
-{
-    const auto seat = Field<Vec3>(const_cast<BYTE*>(player), 0x18C);
-    const auto up = vehicleBasis.up;
-    const auto back = vehicleBasis.back;
-    if (!Finite(seat) || !Finite(up) || !Finite(back))
-        return;
-
-    const Vec3 eye{
-        seat.x + up.x * eyeHeight - back.x * eyeForward,
-        seat.y + up.y * eyeHeight - back.y * eyeForward,
-        seat.z + up.z * eyeHeight - back.z * eyeForward,
-    };
-    frame->primary = frame->secondary = vehicleBasis;
-    frame->primary.position = frame->secondary.position = eye;
-    const auto primaryOffset = frame->primaryOffset;
-    const auto secondaryOffset = frame->secondaryOffset;
-    frame->primaryOffset = frame->secondaryOffset = {};
-    reinterpret_cast<CameraUpdate>(image + kResolveCameraPositions)(camera, frame);
-    frame->primaryOffset = primaryOffset;
-    frame->secondaryOffset = secondaryOffset;
+    // Follow the animated head without inheriting glances away from the road.
+    frame->eye = head.position + vehicleBasis.up * eyeHeight - vehicleBasis.back * eyeForward;
+    frame->target = frame->eye - vehicleBasis.back;
+    frame->up = vehicleBasis.up;
+    return true;
 }
 
 void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
@@ -246,6 +218,7 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 
     if (keyDown && !session.keyHeld && !InteractionUsesCycleKey())
     {
+        session.nextLog = 0;
         switch (session.mode)
         {
         case Mode::Orbit: session.mode = Mode::Raised; Log("Raised Chase selected.\n"); break;
@@ -255,14 +228,25 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
     }
     session.keyHeld = keyDown;
 
-    if (session.mode == Mode::Raised)
-        RaisedChase(camera, frame, native);
-    else
+    const auto vehicleBasis = frame->primary;
+    native(camera, frame);
+    if (session.mode == Mode::Orbit)
+        return;
+
+    // Apply the view after the native orbit, speed smoothing and recentering.
+    const auto stock = frame->eye;
+    const bool applied = session.mode == Mode::Raised
+        ? RaiseCamera(frame->eye, frame->target, frame->up, chasePitch)
+        : FirstPerson(frame, vehicleBasis, player);
+    if (logPath[0] && now >= session.nextLog)
     {
-        const auto vehicleBasis = frame->primary;
-        native(camera, frame);
-        if (session.mode == Mode::FirstPerson)
-            FirstPerson(camera, frame, vehicleBasis, player);
+        char message[256];
+        sprintf_s(message, "%s %s. Stock (%.2f %.2f %.2f), eye (%.2f %.2f %.2f), target (%.2f %.2f %.2f).\n",
+            session.mode == Mode::Raised ? "Raised Chase" : "First Person", applied ? "active" : "unavailable",
+            stock.x, stock.y, stock.z, frame->eye.x, frame->eye.y, frame->eye.z,
+            frame->target.x, frame->target.y, frame->target.z);
+        Log(message);
+        session.nextLog = now + 2000;
     }
 }
 
@@ -300,9 +284,9 @@ void LoadSettings()
         const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, path));
         return static_cast<float>(std::clamp(value, low, high));
     };
-    chasePitch = -0.01745329252f * setting(L"ChasePitch", 42, 20, 75);
-    eyeHeight = 0.01f * setting(L"EyeHeightCm", 75, 0, 200);
-    eyeForward = 0.01f * setting(L"EyeForwardCm", 42, 0, 200);
+    chasePitch = 0.01745329252f * setting(L"ChasePitch", 42, 20, 75);
+    eyeHeight = 0.01f * setting(L"HeadHeightCm", 6, -30, 30);
+    eyeForward = 0.01f * setting(L"HeadForwardCm", 12, -30, 30);
 
     if (GetPrivateProfileIntW(section, L"Logging", 0, path) == 1 &&
         wcscpy_s(separator + 1, ARRAYSIZE(path) - directory, L"JC2VehicleCameraModes.log") == 0)
