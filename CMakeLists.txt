@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(JC2VehicleCameraModes VERSION 0.1.3 LANGUAGES CXX)
+project(JC2VehicleCameraModes VERSION 0.1.4 LANGUAGES CXX)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "Build with MSVC for Win32.")
@@ -16,6 +16,8 @@ install(FILES JC2VehicleCameraModes.ini DESTINATION .)
 install(FILES INSTALL.md DESTINATION . RENAME JC2VehicleCameraModes-Install.md)
 install(FILES LICENSE DESTINATION . RENAME JC2VehicleCameraModes-License.txt)
 
+set(JC2_COMPOSITION_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../Asset Composition/sdk" CACHE PATH "JC2 Asset Composition SDK")
+include("${JC2_COMPOSITION_SDK}/JC2Logging.cmake")
 include(CTest)
 if(BUILD_TESTING)
     add_executable(CameraTests tests/CameraTests.cpp)

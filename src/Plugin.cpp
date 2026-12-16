@@ -6,6 +6,7 @@
 #include <cwchar>
 #include <cstring>
 #include "CameraMath.h"
+#include "JC2Logging.h"
 
 namespace
 {
@@ -81,14 +82,7 @@ T& Field(void* object, size_t offset)
 
 void Log(const char* message)
 {
-    if (!logPath[0])
-        return;
-    FILE* file = nullptr;
-    if (_wfopen_s(&file, logPath, L"a") == 0)
-    {
-        std::fprintf(file, "[%llu] %s", GetTickCount64(), message);
-        std::fclose(file);
-    }
+    jc2::logging::Write(logPath, message);
 }
 
 const BYTE* LocalPlayer()
@@ -288,7 +282,7 @@ void LoadSettings()
     eyeHeight = 0.01f * setting(L"HeadHeightCm", 6, -30, 30);
     eyeForward = 0.01f * setting(L"HeadForwardCm", 12, -30, 30);
 
-    if (GetPrivateProfileIntW(section, L"Logging", 0, path) == 1 &&
+    if (jc2::logging::Enabled(path, section) &&
         wcscpy_s(separator + 1, ARRAYSIZE(path) - directory, L"JC2VehicleCameraModes.log") == 0)
     {
         wcscpy_s(logPath, path);

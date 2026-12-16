@@ -10,4 +10,4 @@ Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key
 - Release the mouse in Raised Chase and accelerate for ten seconds. Check the camera stays high. Turn, reverse, and drive near obstacles.
 - Park, exit, and enter again. Check the initial view. Repeat after switching vehicles.
 - Open and close the PDA with each mode active. Hold Right Arrow while switching focus, then release and press again.
-- Diagnostic Logging defaults on for previews and off for releases. Enable `Logging=1` and save `JC2VehicleCameraModes.log` if a view fails.
+- Previews always log. Releases default to `Logging=0`. Set `Logging=1` in releases and save `JC2VehicleCameraModes.log` if a view fails.
