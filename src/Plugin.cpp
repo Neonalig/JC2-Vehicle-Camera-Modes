@@ -86,7 +86,7 @@ void Log(const char* message)
     FILE* file = nullptr;
     if (_wfopen_s(&file, logPath, L"a") == 0)
     {
-        std::fputs(message, file);
+        std::fprintf(file, "[%llu] %s", GetTickCount64(), message);
         std::fclose(file);
     }
 }
