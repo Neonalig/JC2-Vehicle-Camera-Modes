@@ -15,3 +15,5 @@ cmake -S . -B build/win32 -A Win32
 cmake --build build/win32 --config Release
 cmake --install build/win32 --config Release --prefix build/package
 ```
+
+Just Cause 2 © 2010 Square Enix Ltd. Developed by Avalanche Studios. All game assets, trademarks and other third-party materials belong to their respective owners. This unofficial project is not affiliated with or endorsed by Square Enix or Avalanche Studios.
