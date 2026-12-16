@@ -4,7 +4,7 @@ Deploy JC2 Asset Composition 0.7.6 or later first. Requires the Steam Win32 1.0.
 
 Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key code. Digits, letters, function keys, arrows, common modifier keys and the first three mouse buttons are supported. The active interaction prompt takes precedence. `ChasePitch` sets the raised camera angle. `HeadHeightCm` and `HeadForwardCm` adjust the view from Rico's head. Older seat offsets are ignored.
 
-## Preview Test
+## Gameplay Checks
 
 - Cycle all three views twice in a low car and a tall truck. Check the dashboard and windscreen in First Person.
 - Release the mouse in Raised Chase and accelerate for ten seconds. Check the camera stays high. Turn, reverse, and drive near obstacles.
