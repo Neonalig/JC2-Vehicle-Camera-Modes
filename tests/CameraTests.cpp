@@ -19,6 +19,14 @@ int main()
             std::abs(back.x * up.x + back.y * up.y + back.z * up.z) > 0.001f)
             return 2;
     }
+    Vec3 aim = target;
+    Vec3 roof = target + Vec3{0, 1.2f, 0.2f};
+    if (!RecoverPassengerView(roof, aim, up, target, {0, 0, 1}) || roof.z - target.z < 4 ||
+        RecoverPassengerView(roof, aim, up, target, {0, 0, 1}))
+        return 4;
+    Vec3 overhead = target + Vec3{0, 6, 0};
+    if (RecoverPassengerView(overhead, aim, up, target, {0, 0, 1}))
+        return 5;
     Vec3 eye = target;
     return RaiseCamera(eye, target, up, 0.7f) ? 3 : 0;
 }

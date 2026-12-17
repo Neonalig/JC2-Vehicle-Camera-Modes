@@ -165,6 +165,16 @@ bool FirstPerson(CameraFrame* frame, const Transform& vehicleBasis, const BYTE* 
     return true;
 }
 
+bool TaxiPassenger(const BYTE* player)
+{
+    const auto transport = GetModuleHandleW(L"JC2CutContentTransport.asi");
+    if (!transport)
+        return false;
+    using Passenger = bool(__cdecl*)(const void*);
+    const auto passenger = reinterpret_cast<Passenger>(GetProcAddress(transport, "JC2TaxiPassengerV1"));
+    return passenger && passenger(player);
+}
+
 void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 {
     const jc2::HandlerScope handler("VehicleCameraModes::UpdateLandCamera");
@@ -203,6 +213,20 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 
     const auto vehicleBasis = frame->primary;
     native(camera, frame);
+    if (session.mode != Mode::FirstPerson && TaxiPassenger(player))
+    {
+        const auto rider = Field<Vec3>(const_cast<BYTE*>(player), 0x18C);
+        const auto relative = frame->eye - rider;
+        const bool recovered = RecoverPassengerView(frame->eye, frame->target, frame->up, rider, vehicleBasis.back);
+        if (logPath[0] && now >= session.nextLog)
+        {
+            char message[180];
+            sprintf_s(message, "Taxi passenger eye offset (%.2f %.2f %.2f), orbit recovery %d.\n",
+                relative.x, relative.y, relative.z, recovered);
+            Log(message);
+            session.nextLog = now + 500;
+        }
+    }
     if (session.mode == Mode::Orbit)
         return;
 
