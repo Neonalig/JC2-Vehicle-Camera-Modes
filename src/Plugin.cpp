@@ -7,6 +7,7 @@
 #include <cstring>
 #include "CameraMath.h"
 #include "JC2Logging.h"
+#include "JC2Startup.h"
 #include "JC2Handlers.h"
 #include "JC2Controls.h"
 #include "JC2Callbacks.h"
@@ -284,11 +285,13 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
     controls = jc2::GetControlsV2();
     if (!controls)
     {
-        Log("Vehicle Camera Modes requires Asset Composition 0.7.6 or later.\n");
+        Log("Vehicle Camera Modes requires Asset Composition 0.7.12 or later.\n");
         return;
     }
-    auto** slot = reinterpret_cast<void**>(image + kLandCameraUpdateSlot);
-    const bool installed = jc2::ReplaceCallback(slot, image + kLandCameraUpdate, reinterpret_cast<void*>(&UpdateLandCamera));
-    Log(installed ? "Land vehicle camera callback installed.\n" :
-                    "Could not replace the stock land vehicle camera callback.\n");
+    jc2::AfterProfile("VehicleCameraModes::Install", [] {
+        auto** slot = reinterpret_cast<void**>(image + kLandCameraUpdateSlot);
+        const bool installed = jc2::ReplaceCallback(slot, image + kLandCameraUpdate, reinterpret_cast<void*>(&UpdateLandCamera));
+        Log(installed ? "Land vehicle camera callback installed.\n" :
+                        "Could not replace the stock land vehicle camera callback.\n");
+    }, logPath);
 }
