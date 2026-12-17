@@ -288,10 +288,11 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         Log("Vehicle Camera Modes requires Asset Composition 0.7.12 or later.\n");
         return;
     }
-    jc2::AfterProfile("VehicleCameraModes::Install", [] {
+    jc2::QueueStartup("VehicleCameraModes::Install", [] {
         auto** slot = reinterpret_cast<void**>(image + kLandCameraUpdateSlot);
         const bool installed = jc2::ReplaceCallback(slot, image + kLandCameraUpdate, reinterpret_cast<void*>(&UpdateLandCamera));
         Log(installed ? "Land vehicle camera callback installed.\n" :
                         "Could not replace the stock land vehicle camera callback.\n");
+        return installed;
     }, logPath);
 }
