@@ -6,7 +6,7 @@ Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key
 
 ## Gameplay Checks
 
-- With Cut Content Transport 0.36.0 or later, board a tuk-tuk several times in Stock Orbit. Check for a roof-level view. Confirm First Person still follows the head. Enable logging to record passenger camera offsets.
+- With Cut Content Transport 0.36.0 or later, board a tuk-tuk several times in Stock Orbit. Check for a roof-level view. Confirm First Person still follows the head. Enable logging to compare requested and active camera positions. Check that a sustained roof clamp lifts the orbit and exiting restores the usual height.
 
 - Cycle all three views twice in a low car and a tall truck. Check the dashboard and windscreen in First Person.
 - Release the mouse in Raised Chase and accelerate for ten seconds. Check the camera stays high. Turn, reverse, and drive near obstacles.

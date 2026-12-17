@@ -65,6 +65,7 @@ struct CameraSession
     bool keyHeld{true};
     Mode mode{Mode::Orbit};
     ULONGLONG nextLog{};
+    PassengerOrbit passenger{};
 };
 
 using CameraUpdate = void(__thiscall*)(void*, CameraFrame*);
@@ -217,16 +218,23 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
     {
         const auto rider = Field<Vec3>(const_cast<BYTE*>(player), 0x18C);
         const auto relative = frame->eye - rider;
+        auto* manager = Field<BYTE*>(image, 0xD919F4);
+        auto* active = manager ? Field<BYTE*>(manager, 0x10) : nullptr;
+        const Vec3 actual = active ? Field<Transform>(active, 0x24).position - rider : relative;
+        session.passenger.Observe(relative, actual, now);
         const bool recovered = RecoverPassengerView(frame->eye, frame->target, frame->up, rider, vehicleBasis.back);
+        session.passenger.ClearRoof(frame->eye, frame->target, rider);
         if (logPath[0] && now >= session.nextLog)
         {
-            char message[180];
-            sprintf_s(message, "Taxi passenger eye offset (%.2f %.2f %.2f), orbit recovery %d.\n",
-                relative.x, relative.y, relative.z, recovered);
+            char message[220];
+            sprintf_s(message, "Taxi orbit requested (%.2f %.2f %.2f), active (%.2f %.2f %.2f), recovery %d, raised %d.\n",
+                relative.x, relative.y, relative.z, actual.x, actual.y, actual.z, recovered, session.passenger.raised);
             Log(message);
             session.nextLog = now + 500;
         }
     }
+    else
+        session.passenger = {};
     if (session.mode == Mode::Orbit)
         return;
 

@@ -27,6 +27,33 @@ inline bool Finite(Vec3 v)
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
+struct PassengerOrbit
+{
+    unsigned long long closeSince{};
+    bool raised{};
+
+    void Observe(Vec3 requested, Vec3 actual, unsigned long long now)
+    {
+        if (!Finite(actual) || !Finite(requested) || std::hypot(requested.x, requested.z) < 3 ||
+            std::hypot(actual.x, actual.z) > 2.25f || actual.y < -1.2f || actual.y > 2.6f)
+            closeSince = 0;
+        else if (!closeSince)
+            closeSince = now;
+        else if (now - closeSince >= 200)
+            raised = true;
+    }
+
+    void ClearRoof(Vec3& eye, Vec3& target, Vec3 rider) const
+    {
+        if (!raised || !Finite(target) || !Finite(eye) || !Finite(rider))
+            return;
+        // Keep the collision ray above the cabin for the rest of this ride.
+        const float lift = std::fmin(2.5f, std::fmax(0.0f, rider.y + 2.2f - std::fmin(eye.y, target.y)));
+        eye.y += lift;
+        target.y += lift;
+    }
+};
+
 inline bool RecoverPassengerView(Vec3& eye, Vec3& target, Vec3& up, Vec3 rider, Vec3 back)
 {
     if (!Finite(eye) || !Finite(target) || !Finite(rider) || !Finite(back))
