@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(JC2VehicleCameraModes VERSION 0.1.11 LANGUAGES CXX)
+project(JC2VehicleCameraModes VERSION 0.1.16 LANGUAGES CXX)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "Build with MSVC for Win32.")
@@ -12,8 +12,6 @@ target_compile_options(JC2VehicleCameraModes PRIVATE /W4 /WX /permissive-)
 target_compile_definitions(JC2VehicleCameraModes PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 set_target_properties(JC2VehicleCameraModes PROPERTIES SUFFIX ".asi")
 install(TARGETS JC2VehicleCameraModes LIBRARY DESTINATION .)
-install(FILES JC2VehicleCameraModes.ini DESTINATION .)
-install(FILES INSTALL.md DESTINATION . RENAME JC2VehicleCameraModes-Install.md)
 install(FILES LICENSE DESTINATION . RENAME JC2VehicleCameraModes-License.txt)
 
 set(JC2_COMPOSITION_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../Asset Composition/sdk" CACHE PATH "JC2 Asset Composition SDK")
@@ -24,3 +22,6 @@ if(BUILD_TESTING)
     target_compile_features(CameraTests PRIVATE cxx_std_17)
     add_test(NAME CameraTests COMMAND CameraTests)
 endif()
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/../Asset Composition/sdk/JC2Settings.cmake")
+jc2_install_settings("${CMAKE_CURRENT_SOURCE_DIR}/jc2.vehicle-camera-modes.jc2settings.json")

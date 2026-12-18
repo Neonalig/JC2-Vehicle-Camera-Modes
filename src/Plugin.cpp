@@ -1,3 +1,4 @@
+#include "JC2Settings.h"
 #include <Windows.h>
 
 #include <algorithm>
@@ -274,11 +275,10 @@ void LoadSettings()
     if (!separator)
         return;
     const size_t directory = separator + 1 - path;
-    if (wcscpy_s(separator + 1, ARRAYSIZE(path) - directory, L"JC2VehicleCameraModes.ini") != 0)
-        return;
+    const auto config = jc2::SettingsFile(std::filesystem::path(path).parent_path(), "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini");
 
     constexpr auto section = L"Camera";
-    const unsigned key = GetPrivateProfileIntW(section, L"CycleKey", VK_RIGHT, path);
+    const unsigned key = GetPrivateProfileIntW(section, L"CycleKey", VK_RIGHT, config.c_str());
     const int nativeKey = NativeKey(key);
     if (nativeKey >= 0)
     {
@@ -286,14 +286,14 @@ void LoadSettings()
         nativeCycleKey = static_cast<unsigned>(nativeKey);
     }
     const auto setting = [&](const wchar_t* name, int fallback, int low, int high) {
-        const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, path));
+        const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, config.c_str()));
         return static_cast<float>(std::clamp(value, low, high));
     };
     chasePitch = 0.01745329252f * setting(L"ChasePitch", 42, 20, 75);
     eyeHeight = 0.01f * setting(L"HeadHeightCm", 6, -30, 30);
     eyeForward = 0.01f * setting(L"HeadForwardCm", 12, -30, 30);
 
-    if (jc2::logging::Enabled(path, section) &&
+    if (jc2::logging::Enabled(config.c_str(), section) &&
         wcscpy_s(separator + 1, ARRAYSIZE(path) - directory, L"JC2VehicleCameraModes.log") == 0)
     {
         wcscpy_s(logPath, path);

@@ -1,6 +1,8 @@
 # Install
 
-Requires JC2 Asset Composition 0.7.15 or later. Requires the Steam Win32 1.0.0.2 executable and an ASI loader that calls `InitializeASI`. Copy the ASI and INI beside `JustCause2.exe`. Remove both to uninstall. Restart after changing the INI.
+Install Asset Composition 0.9.2 or later. Open **Mods** in the main or pause menu, choose this mod, accept changes and restart JC2. For manual installation, extract the game files beside JustCause2.exe, skipping the fomod folder. Settings are saved per profile.
+
+Requires JC2 Asset Composition 0.9.2 or later. Requires the Steam Win32 1.0.0.2 executable and an ASI loader that calls `InitializeASI`. Copy the ASI and JC2AssetComposition folder beside `JustCause2.exe`. Remove both to uninstall. Restart JC2 after accepting changes.
 
 Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key code. Digits, letters, function keys, arrows, common modifier keys and the first three mouse buttons are supported. The active interaction prompt takes precedence. `ChasePitch` sets the raised camera angle. `HeadHeightCm` and `HeadForwardCm` adjust the view from Rico's head. Older seat offsets are ignored.
 
@@ -12,4 +14,4 @@ Right Arrow cycles the views. Change `CycleKey` to a decimal Windows virtual-key
 - Release the mouse in Raised Chase and accelerate for ten seconds. Check the camera stays high. Turn, reverse, and drive near obstacles.
 - Park, exit, and enter again. Check the initial view. Repeat after switching vehicles.
 - Open and close the PDA with each mode active. Hold Right Arrow while switching focus, then release and press again.
-- Previews always log. Releases default to `Logging=0`. Set `Logging=1` in releases and save `JC2VehicleCameraModes.log` if a view fails.
+-  Releases default to `Logging=0`. Set `Logging=1` in releases and save `JC2VehicleCameraModes.log` if a view fails.
