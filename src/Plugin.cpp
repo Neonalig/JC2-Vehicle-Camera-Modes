@@ -75,7 +75,7 @@ BYTE* image;
 const jc2::ControlsV2* controls;
 LONG initialized;
 int cycleKey = VK_RIGHT;
-unsigned nativeCycleKey = 58;
+int nativeCycleKey = 58;
 float chasePitch = 0.7330383f;
 float eyeHeight = 0.06f;
 float eyeForward = 0.12f;
@@ -186,7 +186,7 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
     const auto* vehicle = target ? Field<void*>(target, 0x78) : nullptr;
     static thread_local CameraSession session;
     const auto now = GetTickCount64();
-    const bool keyDown = (GetAsyncKeyState(cycleKey) & 0x8000) != 0;
+    const bool keyDown = cycleKey && (GetAsyncKeyState(cycleKey) & 0x8000) != 0;
     if (!player || !vehicle || session.camera != camera || session.vehicle != vehicle ||
         now - session.updated > 750)
     {
@@ -201,7 +201,9 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
         return;
     }
 
-    if (keyDown && !session.keyHeld && !controls->occupied(nativeCycleKey, nullptr))
+    // Only keys with a native code can be checked against the active interaction prompt.
+    if (keyDown && !session.keyHeld &&
+        (nativeCycleKey < 0 || !controls->occupied(static_cast<unsigned>(nativeCycleKey), nullptr)))
     {
         session.nextLog = 0;
         switch (session.mode)
@@ -278,12 +280,12 @@ void LoadSettings()
     const auto config = jc2::SettingsFile(std::filesystem::path(path).parent_path(), "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini");
 
     constexpr auto section = L"Camera";
+    // Zero leaves the cycle unbound. Codes outside the virtual-key range keep the default.
     const unsigned key = GetPrivateProfileIntW(section, L"CycleKey", VK_RIGHT, config.c_str());
-    const int nativeKey = NativeKey(key);
-    if (nativeKey >= 0)
+    if (key <= 0xFE)
     {
         cycleKey = static_cast<int>(key);
-        nativeCycleKey = static_cast<unsigned>(nativeKey);
+        nativeCycleKey = NativeKey(key);
     }
     const auto setting = [&](const wchar_t* name, int fallback, int low, int high) {
         const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, config.c_str()));
@@ -298,6 +300,9 @@ void LoadSettings()
     {
         wcscpy_s(logPath, path);
         DeleteFileW(logPath);
+        char message[96];
+        sprintf_s(message, "Cycle key %d, native key %d.\n", cycleKey, nativeCycleKey);
+        Log(message);
     }
 }
 }
