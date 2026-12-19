@@ -5,12 +5,12 @@
   "section": "Camera",
   "legacy": "JC2VehicleCameraModes.ini",
   "asi": "JC2VehicleCameraModes.asi",
-  "frameworkVersion": "0.10.0",
+  "frameworkVersion": "0.11.0",
   "settings": [
-    {"key":"CycleKey","label":"Cycle Camera","control":"key","default":"39","description":"Cycle Stock Orbit, Raised Chase and First Person in land vehicles. The stock orbit returns when changing vehicles.","apply":"restart"},
-    {"key":"ChasePitch","label":"Chase Pitch","default":"42","description":"Angle in degrees of the raised chase view. Higher angles look farther down at the vehicle.","control":"number","min":20,"max":75,"step":1,"apply":"restart"},
-    {"key":"HeadHeightCm","label":"Head Height (cm)","default":"6","description":"First-person eye height relative to Rico's head, in centimetres. Negative values lower the view.","control":"number","min":-30,"max":30,"step":1,"apply":"restart"},
-    {"key":"HeadForwardCm","label":"Head Forward (cm)","default":"12","description":"First-person eye offset from Rico's head, in centimetres. Negative values move the view back.","control":"number","min":-30,"max":30,"step":1,"apply":"restart"},
-    {"key":"Logging","label":"Diagnostic Logging","default":"0","description":"Record diagnostic information in the mod log.","group":"Diagnostics","choices":[{"value":"0","label":"Disabled","chip":"Recommended","description":"Keep diagnostic logging off."},{"value":"1","label":"Enabled","description":"Record diagnostic information."}],"apply":"restart"}
+    {"key":"CycleKey","label":"Cycle Camera","control":"key","default":"39","description":"Cycle Stock Orbit, Raised Chase and First Person in land vehicles. The stock orbit returns when changing vehicles.","apply":"immediate"},
+    {"key":"ChasePitch","label":"Chase Pitch","default":"42","description":"Angle in degrees of the raised chase view. Higher angles look farther down at the vehicle.","control":"number","min":20,"max":75,"step":1,"apply":"immediate"},
+    {"key":"HeadHeightCm","label":"Head Height (cm)","default":"6","description":"First-person eye height relative to Rico's head, in centimetres. Negative values lower the view.","control":"number","min":-30,"max":30,"step":1,"apply":"immediate"},
+    {"key":"HeadForwardCm","label":"Head Forward (cm)","default":"12","description":"First-person eye offset from Rico's head, in centimetres. Negative values move the view back.","control":"number","min":-30,"max":30,"step":1,"apply":"immediate"},
+    {"key":"Logging","label":"Diagnostic Logging","default":"0","description":"Record diagnostic information in the mod log.","group":"Diagnostics","choices":[{"value":"0","label":"Disabled","chip":"Recommended","description":"Keep diagnostic logging off."},{"value":"1","label":"Enabled","description":"Record diagnostic information."}],"apply":"resume"}
   ]
 }

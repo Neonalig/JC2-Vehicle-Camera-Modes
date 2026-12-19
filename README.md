@@ -2,7 +2,7 @@
 
 ![Vehicle Camera Modes](artwork/cover.png)
 
-Requires JC2 Asset Composition 0.10.0 or later.
+Requires JC2 Asset Composition 0.11.0 or later.
 
 Cycle Stock Orbit, Raised Chase, and First Person in land vehicles. Right Arrow cycles the views by default. Rebind Cycle Camera in the Mods menu. The camera returns to Stock Orbit when you change vehicles.
 

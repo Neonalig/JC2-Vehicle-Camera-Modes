@@ -2,6 +2,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cwchar>
@@ -63,6 +64,7 @@ struct CameraSession
     const void* camera{};
     const void* vehicle{};
     ULONGLONG updated{};
+    int key{};
     bool keyHeld{true};
     Mode mode{Mode::Orbit};
     ULONGLONG nextLog{};
@@ -74,12 +76,15 @@ using CameraUpdate = void(__thiscall*)(void*, CameraFrame*);
 BYTE* image;
 const jc2::ControlsV2* controls;
 LONG initialized;
-int cycleKey = VK_RIGHT;
-int nativeCycleKey = 58;
-float chasePitch = 0.7330383f;
-float eyeHeight = 0.06f;
-float eyeForward = 0.12f;
-wchar_t logPath[MAX_PATH];
+std::atomic<int> cycleKey{VK_RIGHT};
+std::atomic<float> chasePitch{0.7330383f};
+std::atomic<float> eyeHeight{0.06f};
+std::atomic<float> eyeForward{0.12f};
+jc2::logging::Live pluginLog;
+jc2::LiveSettings liveSettings{"jc2.vehicle-camera-modes"};
+std::filesystem::path root;
+SRWLOCK settingsLock = SRWLOCK_INIT;
+ULONGLONG nextSettingsCheck;
 
 template<class T>
 T& Field(void* object, size_t offset)
@@ -89,7 +94,7 @@ T& Field(void* object, size_t offset)
 
 void Log(const char* message)
 {
-    jc2::logging::Write(logPath, message);
+    pluginLog.Write(message);
 }
 
 const BYTE* LocalPlayer()
@@ -161,7 +166,7 @@ bool FirstPerson(CameraFrame* frame, const Transform& vehicleBasis, const BYTE* 
         return false;
 
     // Follow the animated head without inheriting glances away from the road.
-    frame->eye = head.position + vehicleBasis.up * eyeHeight - vehicleBasis.back * eyeForward;
+    frame->eye = head.position + vehicleBasis.up * eyeHeight.load() - vehicleBasis.back * eyeForward.load();
     frame->target = frame->eye - vehicleBasis.back;
     frame->up = vehicleBasis.up;
     return true;
@@ -177,20 +182,68 @@ bool TaxiPassenger(const BYTE* player)
     return passenger && passenger(player);
 }
 
+void ReadSettings(const std::filesystem::path& config)
+{
+    constexpr auto section = L"Camera";
+    // Zero leaves the cycle unbound. Codes outside the virtual-key range keep the current key.
+    const unsigned key = GetPrivateProfileIntW(section, L"CycleKey", VK_RIGHT, config.c_str());
+    if (key <= 0xFE)
+        cycleKey = static_cast<int>(key);
+    const auto setting = [&](const wchar_t* name, int fallback, int low, int high) {
+        const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, config.c_str()));
+        return static_cast<float>(std::clamp(value, low, high));
+    };
+    chasePitch = 0.01745329252f * setting(L"ChasePitch", 42, 20, 75);
+    eyeHeight = 0.01f * setting(L"HeadHeightCm", 6, -30, 30);
+    eyeForward = 0.01f * setting(L"HeadForwardCm", 12, -30, 30);
+    pluginLog.Enable(jc2::logging::Enabled(config.c_str(), section));
+}
+
+/// Re-reads the saved settings after a Mods menu save.
+/// <remarks>Checks at most once a second. Skips while another thread checks.</remarks>
+void RefreshSettings()
+{
+    if (root.empty() || !TryAcquireSRWLockExclusive(&settingsLock))
+        return;
+    const auto now = GetTickCount64();
+    const bool due = now >= nextSettingsCheck;
+    if (due)
+        nextSettingsCheck = now + 1000;
+    if (due && liveSettings.Changed())
+    {
+        ReadSettings(jc2::SettingsFile(root, "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini"));
+        char message[160];
+        sprintf_s(message, "Applied saved settings: cycle key %d (native %d), chase pitch %.0f degrees, head height %.0f cm, head forward %.0f cm.\n",
+            cycleKey.load(), NativeKey(static_cast<unsigned>(cycleKey.load())), chasePitch.load() / 0.01745329252f,
+            eyeHeight.load() * 100.0f, eyeForward.load() * 100.0f);
+        Log(message);
+    }
+    ReleaseSRWLockExclusive(&settingsLock);
+}
+
 void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 {
     const jc2::HandlerScope handler("VehicleCameraModes::UpdateLandCamera");
+    RefreshSettings();
     const auto native = reinterpret_cast<CameraUpdate>(image + kLandCameraUpdate);
     const auto* player = LocalPlayer();
     auto* target = Field<BYTE*>(camera, 0x98);
     const auto* vehicle = target ? Field<void*>(target, 0x78) : nullptr;
     static thread_local CameraSession session;
     const auto now = GetTickCount64();
-    const bool keyDown = cycleKey && (GetAsyncKeyState(cycleKey) & 0x8000) != 0;
+    const int key = cycleKey.load();
+    const int nativeCycleKey = NativeKey(static_cast<unsigned>(key));
+    const bool keyDown = key && (GetAsyncKeyState(key) & 0x8000) != 0;
     if (!player || !vehicle || session.camera != camera || session.vehicle != vehicle ||
         now - session.updated > 750)
     {
-        session = {camera, vehicle, now, keyDown, Mode::Orbit};
+        session = {camera, vehicle, now, key, keyDown, Mode::Orbit};
+    }
+    // A rebound key that is already down must be released before it cycles.
+    if (session.key != key)
+    {
+        session.key = key;
+        session.keyHeld = keyDown;
     }
     session.updated = now;
 
@@ -227,7 +280,7 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
         session.passenger.Observe(relative, actual, now);
         const bool recovered = RecoverPassengerView(frame->eye, frame->target, frame->up, rider, vehicleBasis.back);
         session.passenger.ClearRoof(frame->eye, frame->target, rider);
-        if (logPath[0] && now >= session.nextLog)
+        if (pluginLog.Enabled() && now >= session.nextLog)
         {
             char message[220];
             sprintf_s(message, "Taxi orbit requested (%.2f %.2f %.2f), active (%.2f %.2f %.2f), recovery %d, raised %d.\n",
@@ -244,9 +297,9 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
     // Apply the view after the native orbit, speed smoothing and recentering.
     const auto stock = frame->eye;
     const bool applied = session.mode == Mode::Raised
-        ? RaiseCamera(frame->eye, frame->target, frame->up, chasePitch)
+        ? RaiseCamera(frame->eye, frame->target, frame->up, chasePitch.load())
         : FirstPerson(frame, vehicleBasis, player);
-    if (logPath[0] && now >= session.nextLog)
+    if (pluginLog.Enabled() && now >= session.nextLog)
     {
         char message[256];
         sprintf_s(message, "%s %s. Stock (%.2f %.2f %.2f), eye (%.2f %.2f %.2f), target (%.2f %.2f %.2f).\n",
@@ -273,37 +326,14 @@ void LoadSettings()
     const DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
     if (!length || length >= ARRAYSIZE(path))
         return;
-    auto* separator = std::wcsrchr(path, L'\\');
-    if (!separator)
-        return;
-    const size_t directory = separator + 1 - path;
-    const auto config = jc2::SettingsFile(std::filesystem::path(path).parent_path(), "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini");
-
-    constexpr auto section = L"Camera";
-    // Zero leaves the cycle unbound. Codes outside the virtual-key range keep the default.
-    const unsigned key = GetPrivateProfileIntW(section, L"CycleKey", VK_RIGHT, config.c_str());
-    if (key <= 0xFE)
-    {
-        cycleKey = static_cast<int>(key);
-        nativeCycleKey = NativeKey(key);
-    }
-    const auto setting = [&](const wchar_t* name, int fallback, int low, int high) {
-        const auto value = static_cast<int>(GetPrivateProfileIntW(section, name, fallback, config.c_str()));
-        return static_cast<float>(std::clamp(value, low, high));
-    };
-    chasePitch = 0.01745329252f * setting(L"ChasePitch", 42, 20, 75);
-    eyeHeight = 0.01f * setting(L"HeadHeightCm", 6, -30, 30);
-    eyeForward = 0.01f * setting(L"HeadForwardCm", 12, -30, 30);
-
-    if (jc2::logging::Enabled(config.c_str(), section) &&
-        wcscpy_s(separator + 1, ARRAYSIZE(path) - directory, L"JC2VehicleCameraModes.log") == 0)
-    {
-        wcscpy_s(logPath, path);
-        DeleteFileW(logPath);
-        char message[96];
-        sprintf_s(message, "Cycle key %d, native key %d.\n", cycleKey, nativeCycleKey);
-        Log(message);
-    }
+    const auto folder = std::filesystem::path(path).parent_path();
+    const auto config = jc2::SettingsFile(folder, "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini");
+    pluginLog.Begin((folder / L"JC2VehicleCameraModes.log").c_str(), jc2::logging::Enabled(config.c_str(), L"Camera"));
+    ReadSettings(config);
+    root = folder;
+    char message[96];
+    sprintf_s(message, "Cycle key %d, native key %d.\n", cycleKey.load(), NativeKey(static_cast<unsigned>(cycleKey.load())));
+    Log(message);
 }
 }
 
@@ -331,5 +361,5 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         Log(installed ? "Land vehicle camera callback installed.\n" :
                         "Could not replace the stock land vehicle camera callback.\n");
         return installed;
-    }, logPath);
+    }, pluginLog.Enabled() ? pluginLog.Path() : nullptr);
 }
