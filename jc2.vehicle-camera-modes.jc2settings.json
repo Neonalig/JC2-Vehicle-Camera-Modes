@@ -4,7 +4,7 @@
   "name": "Vehicle Camera Modes",
   "section": "Camera",
   "legacy": "JC2VehicleCameraModes.ini",
-  "asi": "JC2VehicleCameraModes.asi",
+  "asi": "VehicleCameraModes.asi",
   "frameworkVersion": "0.11.0",
   "settings": [
     {"key":"CycleKey","label":"Cycle Camera","control":"key","default":"39","description":"Cycle Stock Orbit, High Chase, Raised Chase and First Person in land vehicles. The stock orbit returns when changing vehicles.","apply":"immediate"},

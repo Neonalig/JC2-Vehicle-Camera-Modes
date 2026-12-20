@@ -175,7 +175,7 @@ bool FirstPerson(CameraFrame* frame, const Transform& vehicleBasis, const BYTE* 
 
 bool TaxiPassenger(const BYTE* player)
 {
-    const auto transport = GetModuleHandleW(L"JC2CutContentTransport.asi");
+    const auto transport = GetModuleHandleW(L"CutContentTransport.asi");
     if (!transport)
         return false;
     using Passenger = bool(__cdecl*)(const void*);
@@ -324,7 +324,7 @@ void LoadSettings()
         return;
     const auto folder = std::filesystem::path(path).parent_path();
     const auto config = jc2::SettingsFile(folder, "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini");
-    pluginLog.Begin((folder / L"JC2VehicleCameraModes.log").c_str(), jc2::logging::Enabled(config.c_str(), L"Camera"));
+    pluginLog.Begin((folder / L"VehicleCameraModes.log").c_str(), jc2::logging::Enabled(config.c_str(), L"Camera"));
     ReadSettings(config);
     root = folder;
     char message[96];
