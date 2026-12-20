@@ -16,10 +16,10 @@
 
 namespace
 {
-constexpr DWORD kTimestamp = 0x4C1B5791;
-constexpr DWORD kImageSize = 0x10D2000;
 constexpr DWORD kLandCameraUpdateSlot = 0xAB87F4;
 constexpr DWORD kLandCameraUpdate = 0x146810;
+/// Camera update the hook forwards to: the stock method, or another mod's hook found in the slot.
+void* nextLandCameraUpdate{};
 constexpr DWORD kBoneWorldTransform = 0x277D60;
 constexpr DWORD kPlayerManager = 0xD8FB24;
 constexpr DWORD kPlayerVtable = 0xAB881C;
@@ -225,7 +225,7 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 {
     const jc2::HandlerScope handler("VehicleCameraModes::UpdateLandCamera");
     RefreshSettings();
-    const auto native = reinterpret_cast<CameraUpdate>(image + kLandCameraUpdate);
+    const auto native = reinterpret_cast<CameraUpdate>(nextLandCameraUpdate);
     const auto* player = LocalPlayer();
     auto* target = Field<BYTE*>(camera, 0x98);
     const auto* vehicle = target ? Field<void*>(target, 0x78) : nullptr;
@@ -311,15 +311,6 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
     }
 }
 
-bool SupportedGame()
-{
-    if (!image || Field<WORD>(image, 0) != IMAGE_DOS_SIGNATURE)
-        return false;
-    const auto& nt = Field<IMAGE_NT_HEADERS32>(image, Field<DWORD>(image, 0x3C));
-    return nt.Signature == IMAGE_NT_SIGNATURE && nt.FileHeader.Machine == IMAGE_FILE_MACHINE_I386 &&
-        nt.FileHeader.TimeDateStamp == kTimestamp && nt.OptionalHeader.SizeOfImage == kImageSize;
-}
-
 void LoadSettings()
 {
     wchar_t path[MAX_PATH];
@@ -343,11 +334,6 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         return;
     LoadSettings();
     image = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
-    if (!SupportedGame())
-    {
-        Log("Unsupported Just Cause 2 executable.\n");
-        return;
-    }
 
     controls = jc2::GetControlsV2();
     if (!controls)
@@ -357,9 +343,17 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
     }
     jc2::QueueStartup("VehicleCameraModes::Install", [] {
         auto** slot = reinterpret_cast<void**>(image + kLandCameraUpdateSlot);
-        const bool installed = jc2::ReplaceCallback(slot, image + kLandCameraUpdate, reinterpret_cast<void*>(&UpdateLandCamera));
+        nextLandCameraUpdate = *slot;
+        if (nextLandCameraUpdate != image + kLandCameraUpdate)
+        {
+            char message[96];
+            sprintf_s(message, "Land vehicle camera slot already leads to %p. Chained to it.\n", nextLandCameraUpdate);
+            Log(message);
+        }
+        const bool installed =
+            jc2::ReplaceCallback(slot, nextLandCameraUpdate, reinterpret_cast<void*>(&UpdateLandCamera));
         Log(installed ? "Land vehicle camera callback installed.\n" :
-                        "Could not replace the stock land vehicle camera callback.\n");
+                        "Could not replace the land vehicle camera callback.\n");
         return installed;
     }, pluginLog.Enabled() ? pluginLog.Path() : nullptr);
 }
