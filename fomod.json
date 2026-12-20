@@ -1,0 +1,13 @@
+{
+  "requires": {
+    "JC2 Asset Composition": ">=0.7.15"
+  },
+  "category": "Vehicles",
+  "description": "Cycle stock, raised chase and first-person vehicle views. Requires a Win32 ASI loader. Requires JC2 Asset Composition 0.7.15 or later.",
+  "build": {
+    "kind": "cmake",
+    "configure": [
+      "-DCMAKE_MODULE_LINKER_FLAGS_DEBUG=/DEBUG /PDBALTPATH:JC2VehicleCameraModes.pdb"
+    ]
+  }
+}
