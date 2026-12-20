@@ -57,7 +57,7 @@ static_assert(offsetof(CameraFrame, eye) == 0xA0);
 static_assert(offsetof(CameraFrame, target) == 0xAC);
 static_assert(offsetof(CameraFrame, up) == 0xB8);
 
-enum class Mode { Orbit, Raised, FirstPerson };
+enum class Mode { Orbit, High, Raised, FirstPerson };
 
 struct CameraSession
 {
@@ -78,6 +78,7 @@ const jc2::ControlsV2* controls;
 LONG initialized;
 std::atomic<int> cycleKey{VK_RIGHT};
 std::atomic<float> chasePitch{0.7330383f};
+std::atomic<float> highPitch{0.4188790f};
 std::atomic<float> eyeHeight{0.06f};
 std::atomic<float> eyeForward{0.12f};
 jc2::logging::Live pluginLog;
@@ -194,6 +195,7 @@ void ReadSettings(const std::filesystem::path& config)
         return static_cast<float>(std::clamp(value, low, high));
     };
     chasePitch = 0.01745329252f * setting(L"ChasePitch", 42, 20, 75);
+    highPitch = 0.01745329252f * setting(L"HighChasePitch", 24, 15, 40);
     eyeHeight = 0.01f * setting(L"HeadHeightCm", 6, -30, 30);
     eyeForward = 0.01f * setting(L"HeadForwardCm", 12, -30, 30);
     pluginLog.Enable(jc2::logging::Enabled(config.c_str(), section));
@@ -212,10 +214,11 @@ void RefreshSettings()
     if (due && liveSettings.Changed())
     {
         ReadSettings(jc2::SettingsFile(root, "jc2.vehicle-camera-modes", L"JC2VehicleCameraModes.ini"));
-        char message[160];
-        sprintf_s(message, "Applied saved settings: cycle key %d (native %d), chase pitch %.0f degrees, head height %.0f cm, head forward %.0f cm.\n",
-            cycleKey.load(), NativeKey(static_cast<unsigned>(cycleKey.load())), chasePitch.load() / 0.01745329252f,
-            eyeHeight.load() * 100.0f, eyeForward.load() * 100.0f);
+        char message[200];
+        sprintf_s(message, "Applied saved settings: cycle key %d (native %d), high chase pitch %.0f degrees, chase pitch %.0f degrees, "
+            "head height %.0f cm, head forward %.0f cm.\n",
+            cycleKey.load(), NativeKey(static_cast<unsigned>(cycleKey.load())), highPitch.load() / 0.01745329252f,
+            chasePitch.load() / 0.01745329252f, eyeHeight.load() * 100.0f, eyeForward.load() * 100.0f);
         Log(message);
     }
     ReleaseSRWLockExclusive(&settingsLock);
@@ -261,7 +264,8 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
         session.nextLog = 0;
         switch (session.mode)
         {
-        case Mode::Orbit: session.mode = Mode::Raised; Log("Raised Chase selected.\n"); break;
+        case Mode::Orbit: session.mode = Mode::High; Log("High Chase selected.\n"); break;
+        case Mode::High: session.mode = Mode::Raised; Log("Raised Chase selected.\n"); break;
         case Mode::Raised: session.mode = Mode::FirstPerson; Log("First Person selected.\n"); break;
         case Mode::FirstPerson: session.mode = Mode::Orbit; Log("Stock Orbit selected.\n"); break;
         }
@@ -296,14 +300,15 @@ void __fastcall UpdateLandCamera(void* camera, void*, CameraFrame* frame)
 
     // Apply the view after the native orbit, speed smoothing and recentering.
     const auto stock = frame->eye;
-    const bool applied = session.mode == Mode::Raised
-        ? RaiseCamera(frame->eye, frame->target, frame->up, chasePitch.load())
+    const bool applied = session.mode == Mode::High ? HighChase(frame->eye, frame->target, frame->up, highPitch.load())
+        : session.mode == Mode::Raised ? RaiseCamera(frame->eye, frame->target, frame->up, chasePitch.load())
         : FirstPerson(frame, vehicleBasis, player);
     if (pluginLog.Enabled() && now >= session.nextLog)
     {
         char message[256];
         sprintf_s(message, "%s %s. Stock (%.2f %.2f %.2f), eye (%.2f %.2f %.2f), target (%.2f %.2f %.2f).\n",
-            session.mode == Mode::Raised ? "Raised Chase" : "First Person", applied ? "active" : "unavailable",
+            session.mode == Mode::High ? "High Chase" : session.mode == Mode::Raised ? "Raised Chase" : "First Person",
+            applied ? "active" : "unavailable",
             stock.x, stock.y, stock.z, frame->eye.x, frame->eye.y, frame->eye.z,
             frame->target.x, frame->target.y, frame->target.z);
         Log(message);

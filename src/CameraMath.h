@@ -74,6 +74,31 @@ inline bool RecoverPassengerView(Vec3& eye, Vec3& target, Vec3& up, Vec3 rider, 
     return true;
 }
 
+/// Downward view pitch of High Chase, in radians.
+constexpr float kHighChaseLook = 0.2094395f;
+/// High Chase eye distance from the orbit pivot, as a multiple of the stock distance.
+constexpr float kHighChaseDistance = 1.3f;
+
+/// Moves the eye up and back from the stock orbit and aims ahead of the vehicle.
+/// <param name="elevation">Eye angle above the orbit pivot, in radians.</param>
+inline bool HighChase(Vec3& eye, Vec3& target, Vec3& up, float elevation)
+{
+    const Vec3 back = eye - target;
+    const float horizontal = std::hypot(back.x, back.z);
+    const float distance = kHighChaseDistance * std::hypot(horizontal, back.y);
+    if (!std::isfinite(distance) || horizontal < 0.001f)
+        return false;
+
+    const Vec3 heading{back.x / horizontal, 0, back.z / horizontal};
+    const float height = distance * std::sin(elevation);
+    const float behind = distance * std::cos(elevation);
+    eye = target + heading * behind + Vec3{0, height, 0};
+    // Aim where the view line meets the pivot height ahead of the vehicle.
+    target = target - heading * (height / std::tan(kHighChaseLook) - behind);
+    up = Vec3{0, std::cos(kHighChaseLook), 0} - heading * std::sin(kHighChaseLook);
+    return true;
+}
+
 inline bool RaiseCamera(Vec3& eye, Vec3 target, Vec3& up, float pitch)
 {
     const Vec3 back = eye - target;
