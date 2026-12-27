@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(VehicleCameraModes VERSION 0.1.22 LANGUAGES CXX)
+project(VehicleCameraModes VERSION 1.1.22 LANGUAGES CXX)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "Build with MSVC for Win32.")
